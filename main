@@ -1,0 +1,129 @@
+// ==UserScript==
+// @name         YouTube Playlist Reverse Opener
+// @namespace    http://tampermonkey.net/
+// @version      1.1
+// @description  Открывает все видео плейлиста в обратном порядке
+// @author       Your Name
+// @match        https://www.youtube.com/playlist?list=*
+// @icon         https://www.youtube.com/favicon.ico
+// @grant        GM_openInTab
+// ==/UserScript==
+
+(function() {
+    'use strict';
+
+    // Проверка видимости элемента на странице
+    function isElementVisible(el) {
+        return el && el.offsetWidth > 0 && el.offsetHeight > 0;
+    }
+
+    // Ожидание появления элементов плейлиста
+    function waitForPlaylistItems(callback) {
+        const observer = new MutationObserver(() => {
+            const items = document.querySelectorAll('ytd-playlist-video-renderer');
+            if (items.length > 0 && isElementVisible(items[0])) {
+                observer.disconnect();
+                callback(items);
+            }
+        });
+
+        observer.observe(document.body, {
+            childList: true,
+            subtree: true,
+            attributes: true
+        });
+
+        // Проверка на случай если элементы уже загружены
+        const existingItems = document.querySelectorAll('ytd-playlist-video-renderer');
+        if (existingItems.length > 0 && isElementVisible(existingItems[0])) {
+            callback(existingItems);
+        }
+    }
+
+    // Создание кнопки
+    function createButton() {
+        const button = document.createElement('button');
+        button.innerHTML = '▶️ Reverse Play';
+        button.id = 'yt-reverse-btn';
+        button.style.cssText = `
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            z-index: 10000;
+            padding: 12px 24px;
+            font-size: 16px;
+            font-weight: bold;
+            color: white;
+            background: linear-gradient(to right, #ff0000, #cc0000);
+            border: none;
+            border-radius: 30px;
+            cursor: pointer;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+            transition: transform 0.2s, background 0.3s;
+            opacity: 0;
+            transform: translateY(20px);
+        `;
+        return button;
+    }
+
+    // Открытие видео в обратном порядке
+    function openReverseVideos() {
+        const button = document.getElementById('yt-reverse-btn');
+        if (button) button.disabled = true;
+
+        waitForPlaylistItems(playlistItems => {
+            const items = Array.from(playlistItems).reverse();
+            const DELAY = 500;
+
+            items.forEach((item, index) => {
+                setTimeout(() => {
+                    const link = item.querySelector('#video-title');
+                    if (link && link.href) {
+                        GM_openInTab(link.href, {
+                            active: false,
+                            insert: true,
+                            setParent: true
+                        });
+                    }
+                }, index * DELAY);
+            });
+
+            // Восстановление кнопки после завершения
+            setTimeout(() => {
+                if (button) button.disabled = false;
+            }, items.length * DELAY + 1000);
+        });
+    }
+
+    // Инициализация
+    function init() {
+        const button = createButton();
+        document.body.appendChild(button);
+
+        button.addEventListener('mouseover', () => {
+            button.style.transform = 'translateY(0) scale(1.05)';
+            button.style.background = 'linear-gradient(to right, #cc0000, #ff0000)';
+        });
+
+        button.addEventListener('mouseout', () => {
+            button.style.transform = 'translateY(0) scale(1)';
+            button.style.background = 'linear-gradient(to right, #ff0000, #cc0000)';
+        });
+
+        button.addEventListener('click', openReverseVideos);
+
+        // Анимация появления
+        setTimeout(() => {
+            button.style.transition = 'opacity 0.5s ease, transform 0.5s ease';
+            button.style.opacity = '1';
+            button.style.transform = 'translateY(0)';
+        }, 1500);
+    }
+
+    // Запуск после загрузки страницы
+    if (document.readyState === 'complete') {
+        init();
+    } else {
+        window.addEventListener('load', init);
+    }
+})();
